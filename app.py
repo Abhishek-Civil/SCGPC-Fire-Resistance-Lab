@@ -562,20 +562,28 @@ def do_logout():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    filled,total,pct=completion()
+    rows=all_entries()
+    completed=[r for r in rows if any(r[k] is not None for k in ("pre_mass","post_mass","failure_load"))]
+    total=144
+    filled=len(completed)
+    pct=round(filled/total*100,1)
     c=db()
     try:
         recent=[dict(x) for x in c.execute("SELECT * FROM entries ORDER BY updated_at DESC LIMIT 6").fetchall()]
         notes=[dict(x) for x in c.execute("SELECT * FROM notes ORDER BY updated_at DESC LIMIT 3").fetchall()]
     finally:
         c.close()
-    bytemp={}
-    for t in TEMPS:
-        n=sum(1 for r in all_entries() if r["temperature"]==t and any(r[k] is not None for k in ("pre_mass","post_mass","failure_load")))
-        bytemp[t]=n
-    matrix={}
-    for m,scba,mol in MIXES:
-        matrix[m]=[sum(1 for r in all_entries() if r["mix_id"]==m and r["temperature"]==t and any(r[k] is not None for k in ("pre_mass","post_mass","failure_load"))) for t in TEMPS]
+    bytemp={t:0 for t in TEMPS}
+    mix_ids={m for m,scba,mol in MIXES}
+    matrix={m:[0 for _ in TEMPS] for m in mix_ids}
+    temp_index={t:i for i,t in enumerate(TEMPS)}
+    for r in completed:
+        t=r["temperature"]
+        m=r["mix_id"]
+        if t in bytemp:
+            bytemp[t]+=1
+        if m in matrix and t in temp_index:
+            matrix[m][temp_index[t]]+=1
     return render_template("dashboard.html",filled=filled,total=total,pct=pct,recent=recent,notes=notes,bytemp=bytemp,matrix=matrix)
 
 
